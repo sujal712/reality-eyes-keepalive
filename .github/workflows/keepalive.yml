@@ -1,0 +1,44 @@
+name: keep-awake
+# Visits the Reality Eyes server every 10 minutes so Render's free plan does not put it to sleep
+# (it sleeps after 15 minutes without visitors). Contains no secrets.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping server
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 90 https://reality-eyes.onrender.com/api/health; then echo; echo "awake"; exit 0; fi
+            sleep 20
+          done
+          echo "server did not answer"; exit 1
+
+  # GitHub turns off scheduled workflows in repos with no commits for 60 days.
+  # Once a month, record a tiny heartbeat commit so this keeps running.
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Monthly heartbeat
+        run: |
+          month=$(date -u +%Y-%m)
+          if [ "$(cat heartbeat.txt 2>/dev/null)" != "$month" ]; then
+            echo "$month" > heartbeat.txt
+            git config user.name "keepalive-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add heartbeat.txt
+            git commit -m "heartbeat $month"
+            git push
+          else
+            echo "heartbeat already recorded for $month"
+          fi
